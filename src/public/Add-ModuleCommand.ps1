@@ -8,7 +8,7 @@
 .PARAMETER AsLinks
     Format each list item as a link to a `{commandname}.md`.
 .LINK
-    New-HelpDock
+    New-HelpDoc
 .EXAMPLE
     Get-HelpModuleData build-docs | New-HelpDoc | Add-ModuleCommand -AsLinks | select -exp Text
     - [Add-HelpDocText](Add-HelpDocText.md) _Return a markdown formatted text._
