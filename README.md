@@ -1,39 +1,41 @@
 # Build-Docs
 
-Helper for building markdown docs from PowerShell Command Help.
+A PowerShell module that builds Markdown documentation from command help.
 
-## CI Status
-
-[![PowerShell](https://github.com/cdhunt/Build-Docs/actions/workflows/powershell.yml/badge.svg)](https://github.com/cdhunt/Build-Docs/actions/workflows/powershell.yml)
+[![Build](https://github.com/cdhunt/Build-Docs/actions/workflows/powershell.yml/badge.svg?branch=main)](https://github.com/cdhunt/Build-Docs/actions/workflows/powershell.yml)
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Build-Docs)](https://www.powershellgallery.com/packages/Build-Docs)
+[![Downloads](https://img.shields.io/powershellgallery/dt/Build-Docs)](https://www.powershellgallery.com/packages/Build-Docs)
 
 ## Install
 
-[powershellgallery.com/packages/Build-Docs](https://www.powershellgallery.com/packages/Build-Docs)
+```powershell
+Install-PSResource Build-Docs
+```
 
-`Install-Module -Name Build-Docs` or `Install-PSResource -Name Build-Docs`
+Works in Windows PowerShell 5.1 and in PowerShell 7. In Windows PowerShell, use `Install-Module Build-Docs` if `Install-PSResource` is not available.
 
-## Docs
+## Documentation
 
-[Full Docs](docs)
+The [documentation](docs/README.md) has a page for every command.
 
-### Getting Started
+## Getting started
 
 This module will walk the properties and help for each command in a given module and add a `.ToMD()` ScriptMethod that applies some opinionated markdown formatting.
-The is entirely based on the output of [Get-Help](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/get-help?view=powershell-7.4) so the help data can be XML-based or comment-based.
+This is entirely based on the output of [Get-Help](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/get-help), so the help data can be XML-based or comment-based.
 
 This module adds the `.ToMD()` method to the following command help properties.
-Only properties that are defined are rendered into markdown so you won't have a bunch of empty sections if not defined.
+Only properties that are defined are rendered into markdown so there are no empty sections.
 
 - `Description`
-- `ParameterSet` _(each)_: Adds an H3 header for each parameter set which contains a unordered list of parameters.
+- `ParameterSet` _(each)_: Adds an H3 header for each parameter set which contains an unordered list of parameters.
 - `Example` _(each)_: All of the text before an empty newline is considered part of the code and will be fenced in a code block. Text after an empty newline is considered the Remarks.
-- `Link` _(each)_: Format as a HREF link. If the link text is an existing command in the module it will link to `{commandname}.md`.
+- `Link` _(each)_: Formatted as a link. If the link text is an existing command in the module it will link to `{commandname}.md`.
 - `Note`
 - `Output`
 
-### Example Usage
+## Example
 
-This is the basic snippet I use in my `build.ps1` scripts to generate all the files under `/docs`.
+This generates all the files in `docs`. To do this as part of a build, use the `Docs` task of [bob.builder](https://github.com/cdhunt/bob/blob/main/builder/readme.md).
 
 ```powershell
 $help = Get-HelpModuleData $module
@@ -57,4 +59,12 @@ foreach ($command in $help.Commands) {
 
 ## Build
 
-`./build.ps1 Build` needs PowerShell 7.6 or later. `./build.ps1 Test` runs the tests, and `./build.ps1 Test -TestShell powershell` runs them in Windows PowerShell 5.1. The build uses [bob.builder](https://github.com/cdhunt/bob), and installs it if it is missing.
+```powershell
+./build.ps1 Build, Test
+```
+
+The module is in `publish/Build-Docs`. The build needs PowerShell 7.6 or later. `./build.ps1 Test -TestShell powershell` runs the tests in Windows PowerShell 5.1. The build uses [bob.builder](https://github.com/cdhunt/bob/blob/main/builder/readme.md), and installs it if it is missing.
+
+## Changelog and license
+
+See the [changelog](Changelog.md) for the changes in each version. Licensed under the [Apache License 2.0](LICENSE).
