@@ -1,232 +1,75 @@
 #! /usr/bin/pwsh
+#Requires -Version 7.6
 
+<#
+.SYNOPSIS
+    Builds, tests and publishes Build-Docs with bob.builder.
+.EXAMPLE
+    ./build.ps1 Build, Test
+#>
 [CmdletBinding()]
 param (
+    # Version, Changelog, Module, Clean, Build, Test, Docs or Publish
     [Parameter(Position = 0)]
-    [ValidateSet('clean', 'build', 'test', 'changelog', 'publish', 'docs')]
-    [string[]]
-    $Task,
+    [string[]] $Target = 'Build',
 
-    [Parameter(Position = 1)]
-    [int]
-    $Major,
+    # The default comes from nbgv, if it is installed
+    [version] $Version,
 
-    [Parameter(Position = 2)]
-    [int]
-    $Minor,
+    [string] $Prerelease,
 
-    [Parameter(Position = 3)]
-    [int]
-    $Build,
+    # Test or publish the module in publish/, instead of assembling it
+    [switch] $Prebuilt,
 
-    [Parameter(Position = 4)]
-    [int]
-    $Revision,
+    # Runs the tests in another shell: powershell for Windows PowerShell 5.1
+    [string] $TestShell,
 
-    [Parameter(Position = 5)]
-    [string]
-    $Prerelease
+    [string] $Progress = 'Auto'
 )
 
-if ( (Get-Command 'nbgv' -CommandType Application -ErrorAction SilentlyContinue) ) {
-    if (!$PSBoundParameters.ContainsKey('Major')) { $Major = $(nbgv get-version -v VersionMajor) }
-    if (!$PSBoundParameters.ContainsKey('Minor')) { $Minor = $(nbgv get-version -v VersionMinor) }
-    if (!$PSBoundParameters.ContainsKey('Build')) { $Build = $(nbgv get-version -v BuildNumber) }
-    if (!$PSBoundParameters.ContainsKey('Revision')) { $Revision = $(nbgv get-version -v VersionRevision) }
+if (!(Get-Module bob.builder -ListAvailable | Where-Object { $_.Version -ge '1.1' -and $_.Version -lt '2.0' })) {
+    Install-PSResource -Name bob.builder -Version '[1.1,2.0)' -Repository PSGallery -TrustRepository
 }
+Import-Module bob.builder -MinimumVersion 1.1 -MaximumVersion 1.999.999
 
-$module = 'Build-Docs'
-$parent = $PSScriptRoot
-$parent = if ([string]::IsNullOrEmpty($parent)) { $pwd.Path } else { $parent }
-$src = Join-Path $parent -ChildPath "src"
-$docs = Join-Path $parent -ChildPath "docs"
-$publish = [System.IO.Path]::Combine($parent, "publish", $module)
-
-Write-Host "src: $src"
-Write-Host "docs: $docs"
-Write-Host "publish: $publish"
-Write-Host "dotnet: $([Environment]::Version)"
-Write-Host "ps: $($PSVersionTable.PSVersion)"
-
-$manifest = @{
-    Path                 = Join-Path -Path $publish -ChildPath "$module.psd1"
-    Author               = 'Chris Hunt'
-    CompanyName          = 'Chris Hunt'
-    Copyright            = '(c) Chris Hunt. All rights reserved.'
-    CompatiblePSEditions = @("Desktop", "Core")
-    Description          = 'Helper for building markdown docs from PowerShell Command Help.'
-    GUID                 = 'c03aab87-384b-400f-88ac-c0d1ed494e66'
-    LicenseUri           = "https://github.com/cdhunt/$module/blob/main/LICENSE"
-    FunctionsToExport    = @()
-    ModuleVersion        = [version]::new($Major, $Minor, $Build, $Revision)
-    PowerShellVersion    = '5.1'
-    ProjectUri           = "https://github.com/cdhunt/$module"
-    RootModule           = "$module.psm1"
-    Tags                 = @('development')
-    RequiredModules      = @()
-    CmdletsToExport      = ''
-    VariablesToExport    = ''
-    AliasesToExport      = ''
-}
-
-function Clean {
-    param ()
-
-    if (Test-Path $publish) {
-        Remove-Item -Path $publish -Recurse -Force
+$PSBoundParameters.Remove('Target') | Out-Null
+Invoke-ModuleBuild $Target @PSBoundParameters -Changelog Changelog.md -Settings @{
+    Name     = 'Build-Docs'
+    Docs     = 'docs'
+    Manifest = @{
+        Author               = 'Chris Hunt'
+        CompanyName          = 'Chris Hunt'
+        Copyright            = '(c) Chris Hunt. All rights reserved.'
+        CompatiblePSEditions = 'Desktop', 'Core'
+        Description          = 'Helper for building markdown docs from PowerShell Command Help.'
+        GUID                 = 'c03aab87-384b-400f-88ac-c0d1ed494e66'
+        LicenseUri           = 'https://github.com/cdhunt/Build-Docs/blob/main/LICENSE'
+        PowerShellVersion    = '5.1'
+        ProjectUri           = 'https://github.com/cdhunt/Build-Docs'
+        Tags                 = 'development'
+        CmdletsToExport      = @()
+        VariablesToExport    = @()
+        AliasesToExport      = @()
     }
-}
+} -Tasks {
+    # The standard task installs Build-Docs from the PowerShell Gallery. This module documents itself with the new build.
+    Task Docs {
+        Import-Module ($using:Module).FullName
+        $help = Get-HelpModuleData Build-Docs
+        $null = New-Item docs -ItemType Directory
 
-function Dependencies {
-    param ()
+        $help | New-HelpDoc |
+            Add-ModuleProperty Name -H1 |
+            Add-ModuleProperty Description |
+            Add-HelpDocText 'Commands' -H2 |
+            Add-ModuleCommand -AsLinks |
+            Out-HelpDoc -Path "$PWD/docs/README.md"
 
-    Foreach ($mod in $manifest.RequiredModules) {
-        if ($null -eq (Get-Module -Name $mod.ModuleName -ListAvailable | Where-Object { [version]$_.Version -ge [version]$mod.ModuleVersion })) {
-            Install-Module $mod.ModuleName -RequiredVersion $mod.ModuleVersion -Scope CurrentUser -Confirm:$false -Force
+        foreach ($command in $help.Commands) {
+            $doc = New-HelpDoc -HelpModuleData $help
+            $doc.Text = $command.ToMD()
+            $doc | Out-HelpDoc -Path "$PWD/docs/$($command.Name).md"
         }
-    }
-
-}
-
-function Build {
-    param ()
-
-    New-Item -Path $publish -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-
-    Copy-Item -Path "$src/$module.psm1" -Destination $publish
-    Copy-Item -Path @("$parent/LICENSE", "$parent/README.md") -Destination $publish -ErrorAction SilentlyContinue
-
-    $privateFunctions = Get-ChildItem -Path "$src/private/*.ps1" -ErrorAction SilentlyContinue
-    $publicFunctions = Get-ChildItem -Path "$src/public/*.ps1"
-
-    New-Item -Path "$publish/private" -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-    foreach ($function in $privateFunctions) {
-        Copy-Item -Path $function.FullName -Destination "$publish/private/$($function.Name)"
-        '. "$PSSCriptRoot/private/{0}"' -f $function.Name | Add-Content "$publish/$module.psm1"
-    }
-
-    New-Item -Path "$publish/public" -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-    foreach ($function in $publicFunctions) {
-        Copy-Item -Path $function.FullName -Destination "$publish/public/$($function.Name)"
-        '. "$PSSCriptRoot/public/{0}"' -f $function.Name | Add-Content "$publish/$module.psm1"
-        $manifest.FunctionsToExport += $function.BaseName
-    }
-
-    if ($PSBoundParameters.ContainsKey('Prerelease')) {
-        $manifest.Add('Prerelease', $PreRelease)
-    }
-
-    New-ModuleManifest @manifest
-
-}
-
-function Test {
-    param ()
-
-    if ($null -eq (Get-Module Pester -ListAvailable)) {
-        Install-Module -Name Pester -Confirm:$false -Force
-    }
-
-    Invoke-Pester -Path test -Output detailed
-}
-
-
-function ChangeLog {
-    param ()
-    "# Changelog"
-
-    # Start log at >0.1.11
-    for ($m = $Minor; $m -ge 1; $m--) {
-        for ($b = $Build; $b -gt 11; $b--) {
-            "## v$Major.$m.$b"
-            nbgv get-commits "$Major.$m.$b" | ForEach-Object {
-                $hash, $ver, $message = $_.split(' ')
-                $shortHash = $hash.Substring(0, 7)
-
-                "- [$shortHash](https://github.com/cdhunt/potel/commit/$hash) $($message -join ' ')"
-            }
-        }
-    }
-}
-
-function Commit {
-    param ()
-
-    git rev-parse --short HEAD
-}
-
-function Publish {
-    param ()
-
-    <# Disabled for now
-    $docChanges = git status docs -s
-
-    if ($docChanges.count -gt 0) {
-        Write-Warning "There are pending Docs change. Run './build.ps1 docs', review and commit updated docs."
-    }
-    #>
-
-    $repo = if ($env:PSPublishRepo) { $env:PSPublishRepo } else { 'PSGallery' }
-
-    $notes = ChangeLog
-    Publish-Module -Path $publish -Repository $repo -NuGetApiKey $env:PSPublishApiKey -ReleaseNotes $notes
-}
-
-function Docs {
-    param ()
-
-    if ($null -eq (Get-Module Build-Docs -ListAvailable | Where-Object { [version]$_.Version -ge [version]"0.2.0.2" })) {
-        Install-Module -Name Build-Docs -MinimumVersion 0.2.0.2 -Confirm:$false -Force
-    }
-
-    Import-Module $publish -Force
-
-    $help = Get-HelpModuleData $module
-
-    # docs/README.md
-    $help | New-HelpDoc |
-    Add-ModuleProperty Name -H1 |
-    Add-ModuleProperty Description |
-    Add-HelpDocText "Commands" -H2 |
-    Add-ModuleCommand -AsLinks |
-    Out-HelpDoc -Path 'docs/README.md'
-
-    # Individual Commands
-    foreach ($command in $help.Commands) {
-        $name = $command.Name
-        $doc = New-HelpDoc -HelpModuleData $help
-        $doc.Text = $command.ToMD()
-        $doc | Out-HelpDoc -Path "docs/$name.md"
-    }
-
-    ChangeLog | Set-Content -Path "$parent/Changelog.md"
-}
-
-switch ($Task) {
-    { $_ -contains 'clean' } {
-        Clean
-    }
-    { $_ -contains 'build' } {
-        Clean
-        Build
-    }
-    { $_ -contains 'test' } {
-        Dependencies
-        Test
-    }
-    { $_ -contains 'changelog' } {
-        ChangeLog
-    }
-    { $_ -contains 'publish' } {
-        Dependencies
-        Publish
-    }
-    { $_ -contains 'docs' } {
-        Dependencies
-        Docs
-    }
-    Default {
-        Clean
-        Build
+        Export-TaskItem docs/* docs
     }
 }

@@ -55,4 +55,6 @@ foreach ($command in $help.Commands) {
 }
 ```
 
+## Build
 
+`./build.ps1 Build` needs PowerShell 7.6 or later. `./build.ps1 Test` runs the tests, and `./build.ps1 Test -TestShell powershell` runs them in Windows PowerShell 5.1. The build uses [bob.builder](https://github.com/cdhunt/bob), and installs it if it is missing.
