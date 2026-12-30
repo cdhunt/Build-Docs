@@ -1,15 +1,22 @@
 <#
 .SYNOPSIS
-    A short one-line action-based description, e.g. 'Tests if a function is valid'
+    Returns an object representation of the help of a command or script.
 .DESCRIPTION
-    A longer description of the function, its purpose, common use cases, etc.
-.NOTES
-    Information or caveats about the function e.g. 'This function is not supported in Linux'
+    Returns an object representation of the help of a function, cmdlet or script. Its ToMD method converts the help to Markdown.
+.PARAMETER Name
+    The name of a function or cmdlet.
+.PARAMETER HelpSource
+    The output of Get-Help, for example for a script file.
 .LINK
-    Specify a URI to a help page, this will show when Get-Help -Online is used.
+    Get-HelpModuleData
 .EXAMPLE
-    Test-MyTestFunction -Verbose
-    Explanation of the function or its result. You can include multiple examples with additional .EXAMPLE lines
+    (Get-HelpCommandData Out-HelpDoc).ToMD()
+
+    Converts the help of a command to Markdown.
+.EXAMPLE
+    Get-Help ./build.ps1 | Get-HelpCommandData
+
+    Reads the help of a script.
 #>
 function Get-HelpCommandData {
     [CmdletBinding(DefaultParameterSetName = 'byName')]
@@ -44,26 +51,26 @@ function Get-HelpCommandData {
             if ($null -ne $this.ParameterSet) {
                 $this.ParameterSet.ToMD()
 
-                if ($this.Example.Count -gt 0) {
+                if ($this.Example) {
                     '{1}{0}# Examples{1}' -f $heading, [System.Environment]::NewLine
 
                     $this.Example.ToMD()
                 }
             }
 
-            if ($this.Link.Count -gt 0) {
+            if ($this.Link) {
                 '{1}{0}# Links{1}' -f $heading, [System.Environment]::NewLine
 
                 $this.Link.ToMD()
             }
 
-            if ($this.Note.Count -gt 0) {
+            if ($this.Note) {
                 '{1}{0}# Notes{1}' -f $heading, [System.Environment]::NewLine
 
                 $this.Note.ToMD()
             }
 
-            if ($this.Output.Count -gt 0) {
+            if ($this.Output) {
                 '{1}{0}# Outputs{1}' -f $heading, [System.Environment]::NewLine
 
                 $this.Output.ToMD()
@@ -73,20 +80,28 @@ function Get-HelpCommandData {
 
     process {
 
-        if ($PSBoundParameters.ContainsKey('Name')) {
-                $helpSource = Get-Help -Name $Name -Category Function
-            }
+        # The output of Get-Help has a property Name, so from the pipeline it binds to the parameter Name
+        $data = if ($PSBoundParameters.ContainsKey('HelpSource')) {
+            $HelpSource
+        } elseif ($MyInvocation.ExpectingInput -and $_.PSTypeNames -match 'HelpInfo') {
+            $_
+        } else {
+            Get-Help -Name $Name -Category Function, Cmdlet
+        }
+
+        # The name of a script is its full path
+        $commandName = if ($data.Category -eq 'ExternalScript') { Split-Path $data.Name -Leaf } elseif ($data.Name) { $data.Name } else { $Name }
 
         $commandData = [PSCustomObject]@{
             PSTypeName   = 'HelpCommandData'
-            Name         = $Name
-            Synopsis     = $helpSource.Synopsis
-            Description  = Get-Description $helpSource $helpSource.Synopsis
-            ParameterSet = Get-ParameterSet $helpSource
-            Example      = Get-Example $helpSource
-            Note         = Get-Note $helpSource
-            Link         = Get-Link $helpSource
-            Output       = Get-Output $helpSource
+            Name         = $commandName
+            Synopsis     = $data.Synopsis
+            Description  = Get-Description $data $data.Synopsis
+            ParameterSet = Get-ParameterSet $data
+            Example      = Get-Example $data
+            Note         = Get-Note $data
+            Link         = Get-Link $data
+            Output       = Get-Output $data
         }
 
         $commandData | Add-Member -MemberType ScriptMethod -Name ToMD -Value $commandToMd

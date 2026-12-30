@@ -47,7 +47,7 @@ function Get-HelpModuleData {
 
     process {
         $module = Get-Module -Name $Name
-        $commands = $module.ExportedFunctions.Keys
+        $commands = @($module.ExportedFunctions.Keys) + @($module.ExportedCmdlets.Keys)
 
         $moduleData = [PSCustomObject]@{
             PSTypeName      = 'HelpModuleData'

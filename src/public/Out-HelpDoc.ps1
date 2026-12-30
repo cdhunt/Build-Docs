@@ -35,11 +35,14 @@ function Out-HelpDoc {
 
     process {
         if ($PSBoundParameters.ContainsKey('Path')) {
-            $givenExt = [System.IO.Path]::GetExtension($Path)
-            if ($givenExt -ne '.md') {
-                $Path = $Path.Replace($givenExt, '.md')
+            $file = $PSCmdlet.GetUnresolvedProviderPathFromPSPath([System.IO.Path]::ChangeExtension($Path, '.md'))
+            $lines = foreach ($line in $HelpDoc.Text) { '{0}{1}' -f $line, [System.Environment]::NewLine }
+            try {
+                # Set-Content cannot write UTF-8 without a byte order mark in Windows PowerShell
+                [System.IO.File]::WriteAllText($file, -join $lines, [System.Text.UTF8Encoding]::new($false))
+            } catch {
+                $PSCmdlet.WriteError($_)
             }
-            $HelpDoc.Text | Set-Content -Path $Path
         } else {
             $HelpDoc.Text | Write-Output
         }

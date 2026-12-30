@@ -25,3 +25,4 @@ Get-HelpModuleData build-docs | New-HelpDoc | Add-ModuleCommand -AsLinks | selec
 
 ## Links
 
+- [New-HelpDoc](New-HelpDoc.md)

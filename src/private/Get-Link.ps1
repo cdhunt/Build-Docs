@@ -5,14 +5,13 @@ function Get-Link ([PSCustomObject]$Help) {
 
         if ($this.IsCommand) {
             '- [{0}]({0}.md)' -f $this.Text
-        } else {
-            if ([string]::IsNullOrWhiteSpace($this.Text)) {
-                '- [{0}]({0})' -f $this.Uri
-            }
+        } elseif ($this.Uri) {
+            $title = if ([string]::IsNullOrWhiteSpace($this.Text)) { $this.Uri } else { $this.Text }
+            '- [{0}]({1})' -f $title, $this.Uri
         }
     }
 
-    if ($help.relatedLinks.count -gt 0) {
+    if ($help.relatedLinks) {
 
         foreach ($link in $help.relatedLinks.navigationLink) {
             $linkData = [PSCustomObject]@{

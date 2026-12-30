@@ -9,7 +9,7 @@ function Get-Note ([PSCustomObject]$Help) {
 
     }
 
-    if ($help.alertSet.count -gt 0) {
+    if ($help.alertSet) {
 
 
         foreach ($note in $help.alertSet) {

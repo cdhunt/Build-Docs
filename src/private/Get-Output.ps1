@@ -7,7 +7,7 @@ function Get-Output ([PSCustomObject]$Help) {
         '- `{0}`{1}' -f $this.Type, $desc
     }
 
-    if ($help.returnValues.returnValue.count -gt 0) {
+    if ($help.returnValues.returnValue) {
 
 
         foreach ($output in $help.returnValues.returnValue) {

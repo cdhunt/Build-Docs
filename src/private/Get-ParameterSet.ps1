@@ -25,10 +25,11 @@ function Get-ParameterSet ([pscustomobject]$Help) {
     $parameterToString = [scriptblock] {
         param()
 
-        $type = if ($this.Type -eq 'Switch') { [string]::Empty } else { '<{0}>' -f $this.Type }
-        $syntax = '[-{0}] {1}' -f $this.Name, $type
+        # The same notation as Get-Help: brackets mean that the name, or the whole parameter, is optional
+        $syntax = if ($this.Position -match '^\d+$') { '[-{0}]' -f $this.Name } else { '-{0}' -f $this.Name }
+        if ($this.Type -ne 'Switch') { $syntax = '{0} <{1}>' -f $syntax, $this.Type }
 
-        if ($this.Attributes -contains 'Mandatory') {
+        if ($this.Attributes -notcontains 'Mandatory') {
             $syntax = '[{0}]' -f $syntax
         }
 
@@ -60,6 +61,7 @@ function Get-ParameterSet ([pscustomobject]$Help) {
                 Name        = $param.Name
                 Description = (Get-Description $param 'Parameter help description')
                 Attributes  = $attributes
+                Position    = $param.position
             }
             $parameter | Add-Member -MemberType ScriptMethod -Name ToMD -Value $parameterToMD
             $parameter | Add-Member -MemberType ScriptMethod -Name ToString -Value $parameterToString -Force
